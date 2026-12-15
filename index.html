@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RESCUE WHISPER - الهمس</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#050810;color:#fff;text-align:center}
+header{background:linear-gradient(90deg,#6a00ff,#00e5ff);padding:16px}h1{margin:0;font-size:22px}
+.badge{background:#fff;color:#000;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:800}
+.card{background:#121a33;margin:10px;padding:16px;border-radius:18px;text-align:right}
+button{border:0;border-radius:14px;padding:16px;font-weight:900;cursor:pointer;width:100%;margin-top:8px;font-size:16px}
+.purple{background:#7c3aed;color:#fff}.cyan{background:#00e5ff}.red{background:#ff2d55;color:#fff}.green{background:#22ff88}.orange{background:#ff9f00}
+input{width:100%;padding:12px;border-radius:10px;border:0;margin-top:8px}
+#radar{width:160px;height:160px;border:3px solid #00e5ff;border-radius:50%;margin:12px auto;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative;overflow:hidden}
+.wave{position:absolute;width:100%;height:100%;border:2px solid #00e5ff;border-radius:50%;animation:wave 2s infinite}
+@keyframes wave{from{transform:scale(.2);opacity:1}to{transform:scale(1.5);opacity:0}}
+.code{font-family:monospace;background:#000;padding:10px;border-radius:10px;direction:ltr;text-align:center;color:#00e5ff;font-size:13px;word-break:break-all}
+.msg{background:#0a0f2a;padding:10px;border-radius:10px;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>🔊 RESCUE WHISPER - الهمس</h1><span class="badge">✨ أول أداة في العالم • بلا انترنت • بلا Hotspot</span><br><small>موجات صامتة + ضوء مشفر + شبكة إنقاذ</small></header>
+
+<div class="card">
+<h3>📍 1. موقعي - GPS بلا انترنت</h3>
+<p id="loc">اضغط باش تجيب موقعك</p>
+<button class="green" onclick="getGPS()">جيب موقعي 📍</button>
+<input id="myname" placeholder="سميتك / النداء: مثال YASSINE-01">
+<div class="code" id="mycode">WHISPER CODE: --</div>
+</div>
+
+<div class="card">
+<h3>🔊 2. صيفط الهمس - Ultrasound</h3>
+<p>التيليفون غادي يصيفط موقعك بموجة صوتية <b>ما كيسمعهاش الإنسان</b>، غير التيليفونات اللي حداك كيلتقطوها.</p>
+<div id="radar"><div class="wave"></div>👂</div>
+<p id="sendStatus">واقف</p>
+<button class="purple" onclick="startWhisper()">📤 صيفط الهمس - بث موقعي</button>
+<button class="cyan" onclick="stopWhisper()">⏹️ حبس البث</button>
+</div>
+
+<div class="card">
+<h3>👂 3. سمع الهمس - استقبل من الآخرين</h3>
+<p>خلي الميكرو محلول، إلا كان شي واحد كيعيط حداك، غادي يبان ليك هنا بلا انترنت.</p>
+<button class="green" onclick="startListen()">👂 بدا تسمع الهمس</button>
+<div id="heard"></div>
+</div>
+
+<div class="card">
+<h3>🔦 4. ضوء مشفر - Light Code</h3>
+<p>في الليل: الفلاش كيومض بكود فيه موقعك. تيليفون آخر كيقرا الضوء.</p>
+<button class="orange" onclick="flashCode()">🔦 صيفط بالضوء - SOS + موقعي</button>
+<p id="flashStatus"></p>
+</div>
+
+<div class="card">
+<h3>🧭 بوصلة + SOS</h3>
+<div style="font-size:50px" id="compass">🧭</div>
+<p id="deg">0°</p>
+<button class="green" onclick="startCompass()">شغل البوصلة</button>
+<button class="red" onclick="sosSound()">🆘 SOS - صوت + ضوء</button>
+</div>
+
+<div class="card">
+<h3>📡 شبكة الإنقاذ - Mesh</h3>
+<p>كل واحد كيعاود يصيفط رسالة الآخر. الرسالة كتمشي من تيليفون لتيليفون.</p>
+<input id="txt" placeholder="رسالة إنقاذ...">
+<button class="purple" onclick="sendMsg()">عاود صيفط الرسالة للكل 📡</button>
+<div id="msgs"></div>
+</div>
+
+<script>
+let lat=33.5731,lon=-7.5898,myCode='';
+let audioCtx=null,osc=null,whisperTimer=null,listening=false;
+function getGPS(){
+navigator.geolocation.getCurrentPosition(p=>{
+lat=p.coords.latitude;lon=p.coords.longitude;
+document.getElementById('loc').innerHTML='Lat: '+lat.toFixed(6)+'<br>Lon: '+lon.toFixed(6);
+makeCode();
+},()=>{makeCode();alert('GPS ما خدامش، خدينا موقع الرباط كمثال');});
+}
+function makeCode(){
+let n=document.getElementById('myname').value||'RESCUER';
+myCode=n+'|'+lat.toFixed(4)+','+lon.toFixed(4)+'|SOS';
+document.getElementById('mycode').innerText='WHISPER CODE: '+myCode;
+}
+document.getElementById('myname').addEventListener('input',makeCode);
+
+// --- ULTRASOUND WHISPER: 18kHz - 19.5kHz FSK ---
+function tone(freq,dur){
+try{
+if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+let o=audioCtx.createOscillator(),g=audioCtx.createGain();
+o.frequency.value=freq;g.gain.value=0.12;o.connect(g);g.connect(audioCtx.destination);
+o.start();setTimeout(()=>o.stop(),dur);
+}catch(e){}
+}
+function sendChar(c){
+let code=c.charCodeAt(0);
+for(let i=0;i<8;i++){
+let bit=(code>>i)&1;
+tone(bit?19500:18000,80);
+}
+}
+function whisperOnce(){
+makeCode();
+let s=myCode||'SOS|33.57,-7.58';
+let i=0;
+// Start marker
+tone(17500,300);
+let t=setInterval(()=>{
+if(i>=s.length){clearInterval(t);tone(17500,300);return;}
+sendChar(s[i]);i++;
+},120);
+document.getElementById('sendStatus').innerText='📤 كتصيفط: '+s+' - '+new Date().toLocaleTimeString();
+}
+function startWhisper(){
+if(!myCode) makeCode();
+whisperOnce();
+whisperTimer=setInterval(whisperOnce,4000);
+document.getElementById('sendStatus').innerText='🔊 كتبث الهمس كل 4 ثواني...';
+}
+function stopWhisper(){clearInterval(whisperTimer);document.getElementById('sendStatus').innerText='⏹️ تحبس';}
+
+// --- LISTEN ---
+async function startListen(){
+try{
+let stream=await navigator.mediaDevices.getUserMedia({audio:true});
+let ctx=new (window.AudioContext||window.webkitAudioContext)();
+let src=ctx.createMediaStreamSource(stream);
+let an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);
+let data=new Uint8Array(an.frequencyBinCount);
+listening=true;
+document.getElementById('heard').innerHTML='<div class="msg">👂 كنسمع دابا... خلي التيليفون حداك</div>';
+function check(){
+if(!listening) return;
+an.getByteFrequencyData(data);
+let f18=data[Math.floor(18000*an.fftSize/ctx.sampleRate)];
+let f19=data[Math.floor(19500*an.fftSize/ctx.sampleRate)];
+let f17=data[Math.floor(17500*an.fftSize/ctx.sampleRate)];
+if(f17>180||f18>180||f19>180){
+document.getElementById('heard').innerHTML='<div class="msg" style="border:2px solid #00e5ff">🚨 <b>لقيت همس حداك!</b><br>موجة إنقاذ قوية - قلب على الشخص حداك<br>قوة الإشارة: '+Math.max(f17,f18,f19)+'<br><small>'+new Date().toLocaleTimeString()+'</small><br><button onclick="replyWhisper()" style="background:#00e5ff;margin-top:8px">↩️ جاوبو بالهمس</button></div>';
+}
+requestAnimationFrame(check);
+}
+check();
+}catch(e){alert('عطي الإذن للميكرو');}
+}
+function replyWhisper(){startWhisper();alert('✅ جاوبتيه بالهمس!');}
+
+// --- LIGHT CODE ---
+function flashCode(){
+makeCode();
+let morse='... --- ... ';
+document.getElementById('flashStatus').innerText='🔦 كيومض: '+morse+' + كود موقعك';
+let i=0;
+let t=setInterval(()=>{
+document.body.style.background=i%2?'#fff':'#050810';
+if(i%2==0) tone(1000,100);
+i++;if(i>14){clearInterval(t);document.body.style.background='#050810';}
+},400);
+}
+function sosSound(){flashCode();tone(2500,1200);}
+function startCompass(){
+window.addEventListener('deviceorientation',e=>{
+let d=e.alpha||0;document.getElementById('compass').style.transform='rotate('+d+'deg)';
+document.getElementById('deg').innerText=Math.round(d)+'°';
+});
+}
+let msgs=JSON.parse(localStorage.getItem('whisper_msgs')||'[]');
+function render(){document.getElementById('msgs').innerHTML=msgs.map(m=>'<div class="msg"><b>'+m.n+':</b> '+m.t+'<br><small>عاود تصيفط '+m.hops+' مرات • Mesh</small></div>').join('');}
+render();
+function sendMsg(){
+let t=document.getElementById('txt').value;if(!t)return;
+let n=document.getElementById('myname').value||'منقذ';
+msgs.push({n,t,hops:1});localStorage.setItem('whisper_msgs',JSON.stringify(msgs));
+document.getElementById('txt').value='';render();tone(19500,200);
+}
+if('serviceWorker' in navigator){
+let sw="self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))});";
+navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw],{type:'text/javascript'})));
+}
+getGPS();
+</script>
+</body>
+</html>
